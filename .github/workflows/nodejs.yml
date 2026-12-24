@@ -1,29 +1,26 @@
 name: Node CI
 
-on: [push, pull_request]
+on:
+  workflow_dispatch:
+    inputs:
+      test-filter:
+        description: 'Optional tape glob/file to run instead of the full suite (e.g. test/parse.js)'
+        type: string
+        required: false
+        default: ''
 
 jobs:
-  matrix:
-    runs-on: ubuntu-latest
-    outputs:
-      latest: ${{ steps.set-matrix.outputs.requireds }}
-      nonlatest: ${{ steps.set-matrix.outputs.optionals }}
-    steps:
-      - uses: ljharb/actions/node/matrix@main
-        id: set-matrix
-        with:
-          versionsAsRoot: true
-          type: majors
-          preset: ">= 0.8"
-
+  # The ljharb/actions/node/matrix dynamic matrix (type: majors, preset >= 0.8)
+  # is replaced by the explicit list of the majors it emits, so legs that the
+  # fork's runners cannot host can be routed or excluded.
   latest:
-    needs: [matrix]
     name: 'latest majors'
+    timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
-        os: [windows-latest, macos-latest]
-        node-version: ${{ fromJson(needs.matrix.outputs.latest) }}
+        os: [windows-latest, macos-latest, macos-15-intel]
+        node-version: ['26', '25', '24', '23', '22', '21', '20', '19', '18', '17', '16', '15', '14', '13', '12', '11', '10', '9', '8', '7', '6', '5', '4', '3', '2', '1', '0.12', '0.10', '0.8']
         exclude:
           - os: windows-latest
             node-version: '3'
@@ -33,112 +30,123 @@ jobs:
             node-version: '1'
           - os: windows-latest
             node-version: '0.8'
-
-    runs-on: ${{matrix.os}}
-
-    steps:
-    - uses: actions/checkout@v3
-
-    - name: install rosetta
-      run: softwareupdate --install-rosetta --agree-to-license
-      if: matrix.os == 'macos-latest'
-
-    - uses: ljharb/actions/node/install@main
-      name: 'nvm install ${{ matrix.node-version }} && npm install'
-      with:
-        node-version: ${{ matrix.node-version }}
-        skip-ls-check: true
-      if: matrix.os != 'windows-latest'
-
-    # node 7's bundled npm 4.2.0 can neither self-upgrade (`Cannot read
-    # property 'path' of null`) nor TLS-handshake with the current registry
-    # (EPROTO); node 5 segfaults in the `prepublish` lifecycle. Deps are pure
-    # JS, so a modern Node installs them; the target Node only runs the tests.
-    - name: 'install deps with modern Node (Windows + node 5/7)'
-      uses: actions/setup-node@v3
-      with:
-        node-version: 22
-      if: ${{ matrix.os == 'windows-latest' && (matrix.node-version == '5' || matrix.node-version == '7') }}
-
-    - name: 'npm install --ignore-scripts (Windows + node 5/7)'
-      run: npm install --ignore-scripts
-      env:
-        NPM_CONFIG_STRICT_SSL: false
-      if: ${{ matrix.os == 'windows-latest' && (matrix.node-version == '5' || matrix.node-version == '7') }}
-
-    - name: Use Node.js ${{ matrix.node-version }}
-      uses: actions/setup-node@v3
-      with:
-        node-version: ${{ matrix.node-version }}
-      if: matrix.os == 'windows-latest'
-
-    - name: upgrade npm
-      run: npm install -g npm@6
-      env:
-        NPM_CONFIG_STRICT_SSL: false
-      if: matrix.os == 'windows-latest' && matrix.node-version >= 6 && matrix.node-version <= 9 && matrix.node-version != '7'
-      continue-on-error: true
-
-    - name: 'npm install (Windows + node 4/6: drop eslint first; npm 2/3 cannot stage eslint''s nested @types/estree, and eslint is not run in this job)'
-      run: |
-        node -e "var fs=require('fs'); var p=JSON.parse(fs.readFileSync('package.json','utf8')); delete p.devDependencies.eslint; delete p.devDependencies['@ljharb/eslint-config']; delete p.devDependencies.jiti; fs.writeFileSync('package.json',JSON.stringify(p,null,2));"
-        npm install
-      shell: bash
-      env:
-        NPM_CONFIG_STRICT_SSL: false
-      if: ${{ matrix.os == 'windows-latest' && (matrix.node-version == '4' || matrix.node-version == '6') }}
-
-    - run: npm install
-      env:
-        NPM_CONFIG_STRICT_SSL: false
-      if: ${{ matrix.os == 'windows-latest' && matrix.node-version != '4' && matrix.node-version != '5' && matrix.node-version != '6' && matrix.node-version != '7' }}
-
-    - run: ./node_modules/.bin/tape 'test/**/*.js'
-    - uses: codecov/codecov-action@v3
-
-  nonlatest:
-    needs: [matrix, latest]
-    name: 'non-latest majors'
-    continue-on-error: true
-    if: ${{ needs.matrix.outputs.nonlatest != '[]' && (!github.head_ref || !startsWith(github.head_ref, 'renovate')) }}
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [windows-latest, macos-latest]
-        node-version: ${{ fromJson(needs.matrix.outputs.nonlatest) }}
-        exclude:
-          - os: windows-latest
+          # macos-latest is arm64, which has no node builds below 16: those
+          # majors run on the native x64 macos-15-intel runner instead (no Rosetta).
+          - os: macos-latest
             node-version: '0.8'
+          - os: macos-latest
+            node-version: '0.10'
+          - os: macos-latest
+            node-version: '0.12'
+          - os: macos-latest
+            node-version: '1'
+          - os: macos-latest
+            node-version: '2'
+          - os: macos-latest
+            node-version: '3'
+          - os: macos-latest
+            node-version: '4'
+          - os: macos-latest
+            node-version: '5'
+          - os: macos-latest
+            node-version: '6'
+          - os: macos-latest
+            node-version: '7'
+          - os: macos-latest
+            node-version: '8'
+          - os: macos-latest
+            node-version: '9'
+          - os: macos-latest
+            node-version: '10'
+          - os: macos-latest
+            node-version: '11'
+          - os: macos-latest
+            node-version: '12'
+          - os: macos-latest
+            node-version: '13'
+          - os: macos-latest
+            node-version: '14'
+          - os: macos-latest
+            node-version: '15'
+          - os: macos-15-intel
+            node-version: '16'
+          - os: macos-15-intel
+            node-version: '17'
+          - os: macos-15-intel
+            node-version: '18'
+          - os: macos-15-intel
+            node-version: '19'
+          - os: macos-15-intel
+            node-version: '20'
+          - os: macos-15-intel
+            node-version: '21'
+          - os: macos-15-intel
+            node-version: '22'
+          - os: macos-15-intel
+            node-version: '23'
+          - os: macos-15-intel
+            node-version: '24'
+          - os: macos-15-intel
+            node-version: '25'
+          - os: macos-15-intel
+            node-version: '26'
 
     runs-on: ${{matrix.os}}
 
     steps:
-    - uses: actions/checkout@v3
+    - uses: actions/checkout@v4
 
-    - uses: ljharb/actions/node/install@main
-      name: 'nvm install ${{ matrix.node-version }} && npm install'
+    # Dependencies are installed with a modern host node/npm: old npm cannot
+    # TLS-handshake the registry (the reason upstream already does this for
+    # Windows node 5/7). The target node only runs the tests.
+    - uses: actions/setup-node@v4
       with:
-        node-version: ${{ matrix.node-version }}
-        skip-ls-check: true
-      if: matrix.os != 'windows-latest'
+        node-version: 26
 
-    - name: Use Node.js ${{ matrix.node-version }}
-      uses: actions/setup-node@v3
-      with:
-        node-version: ${{ matrix.node-version }}
-      if: matrix.os == 'windows-latest'
 
     - run: npm install
-      env:
-        NPM_CONFIG_STRICT_SSL: false
+      shell: bash
+
+    # Switch the runtime to the leg's node version for the test run: nvm on
+    # macOS (what ljharb/actions/node/install does), setup-node on Windows.
+    - name: 'nvm install ${{ matrix.node-version }}'
+      if: matrix.os != 'windows-latest'
+      shell: bash
+      run: |
+        export NVM_DIR="$HOME/.nvm"
+        if [ ! -s "$NVM_DIR/nvm.sh" ]; then
+          mkdir -p "$NVM_DIR"
+          curl -fsSL https://raw.githubusercontent.com/nvm-sh/nvm/v0.40.1/install.sh | PROFILE=/dev/null bash
+        fi
+        . "$NVM_DIR/nvm.sh"
+        nvm install "${{ matrix.node-version }}"
+        dirname "$(nvm which "${{ matrix.node-version }}")" >> "$GITHUB_PATH"
+
+    # The x64 node 5.12.0 binary segfaults (exit 139) on the current Windows
+    # runner image before running any test; its x86 build does not.
+    - name: Use Node.js ${{ matrix.node-version }}
+      uses: actions/setup-node@v4
+      with:
+        node-version: ${{ matrix.node-version }}
+        architecture: ${{ matrix.node-version == '5' && 'x86' || '' }}
       if: matrix.os == 'windows-latest'
 
-    - run: ./node_modules/.bin/tape 'test/**/*.js'
-    - uses: codecov/codecov-action@v3
+    - run: node --version
+      shell: bash
+
+    - name: "tape 'test/**/*.js'"
+      shell: bash
+      run: |
+        if [ -n "${{ inputs.test-filter }}" ]; then
+          ./node_modules/.bin/tape "${{ inputs.test-filter }}"
+        else
+          ./node_modules/.bin/tape 'test/**/*.js'
+        fi
 
   node:
     name: 'node majors, windows/mac'
-    needs: [latest, nonlatest]
+    needs: [latest]
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     steps:
       - run: 'echo tests completed'
